@@ -2,6 +2,7 @@ package com.example.utils
 
 import android.content.Context
 import android.hardware.input.InputManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.InputDevice
@@ -48,7 +49,11 @@ class HardwareKeyboardMonitor(context: Context) {
         for (id in ids) {
             val device = InputDevice.getDevice(id) ?: continue
             if (device.isVirtual) continue
-            val isExternal = device.isExternal
+            val isExternal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                device.isExternal
+            } else {
+                true
+            }
             val hasFullKeyboard = device.keyboardType == InputDevice.KEYBOARD_TYPE_ALPHABETIC
             val hasKeyboardSource = (device.sources and InputDevice.SOURCE_KEYBOARD) == InputDevice.SOURCE_KEYBOARD
             if (hasFullKeyboard && (isExternal || hasKeyboardSource)) {
