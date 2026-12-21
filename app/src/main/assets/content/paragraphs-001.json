@@ -1,0 +1,177 @@
+[
+  {
+    "id": "p-001",
+    "difficulty": "easy",
+    "topic": "daily life",
+    "text": "Morning light fills the kitchen as the kettle begins to hum. A warm cup of tea sits beside a small plate of toast. Taking five quiet minutes before checking any messages helps set a calm pace for the rest of the day. Simple habits make busy mornings feel smooth and steady.",
+    "wordCount": 51
+  },
+  {
+    "id": "p-002",
+    "difficulty": "easy",
+    "topic": "nature",
+    "text": "After a brief rain, the garden smells fresh and cool. Tiny drops rest on wide green leaves and catch the soft afternoon sun. A small bird hops along the fence looking for seeds. Even in the middle of a crowded town, a quiet corner of nature brings deep peace.",
+    "wordCount": 49
+  },
+  {
+    "id": "p-003",
+    "difficulty": "easy",
+    "topic": "health",
+    "text": "Good posture starts with both feet flat on the floor and shoulders relaxed. When you type for long periods, keep your wrists level and take a short break every half hour. Stand up, stretch your fingers, and look across the room to rest your eyes from the bright screen.",
+    "wordCount": 49
+  },
+  {
+    "id": "p-004",
+    "difficulty": "easy",
+    "topic": "food",
+    "text": "Fresh bread cooling on a wire rack fills the whole house with a comforting aroma. Crisp crusts crackle gently when sliced with a sharp knife. Spread with salted butter or homemade berry jam, a single thick slice turns a simple afternoon snack into a small moment of pure joy.",
+    "wordCount": 49
+  },
+  {
+    "id": "p-005",
+    "difficulty": "easy",
+    "topic": "motivation",
+    "text": "Every skilled typist began slowly, looking down at each key and fixing frequent slips. Speed arrives naturally once your fingers trust the home row. Focus on steady rhythm and clean accuracy today. With ten calm minutes of daily practice, small gains quietly add up into lasting confidence.",
+    "wordCount": 47
+  },
+  {
+    "id": "p-006",
+    "difficulty": "easy",
+    "topic": "travel",
+    "text": "A morning train glides past rolling hills and sleepy country towns. Passengers sip coffee beside wide windows while the sun rises over narrow rivers. Packing light makes every transfer easy and leaves more room for souvenirs on the trip home. Slow travel lets you notice details that rush hides.",
+    "wordCount": 49
+  },
+  {
+    "id": "p-007",
+    "difficulty": "easy",
+    "topic": "technology",
+    "text": "Plugging a real keyboard into a phone turns a small pocket screen into a neat writing desk. Tactile keys give clear feedback under each fingertip and let you draft notes without blocking the text. Offline tools stay fast anywhere, whether you sit on a bus or in a quiet park.",
+    "wordCount": 50
+  },
+  {
+    "id": "p-008",
+    "difficulty": "easy",
+    "topic": "science",
+    "text": "Water changes shape as it warms and cools. When chilled below freezing, liquid water turns into solid ice that floats on top of lakes. This unusual trait shields fish swimming beneath the surface during winter. Simple molecules follow quiet rules that make life on Earth possible.",
+    "wordCount": 46
+  },
+  {
+    "id": "p-009",
+    "difficulty": "easy",
+    "topic": "history",
+    "text": "Long before printed books existed, careful scribes copied stories by hand onto thick sheets of parchment. Every letter demanded steady fingers and clear ink. A single book could take many months to complete, so libraries guarded their shelves closely and shared knowledge with great respect.",
+    "wordCount": 45
+  },
+  {
+    "id": "p-010",
+    "difficulty": "medium",
+    "topic": "daily life",
+    "text": "Keeping a tidy desk doesn't require hours of organizing every weekend. It usually starts with a two-minute reset before you finish your evening routine. Stack loose notebooks neatly, coil stray charging cables, and clear away empty mugs. When tomorrow's work begins, your eyes land on an open, welcoming space instead of clutter. That subtle cue tells your brain it's ready to concentrate without drifting toward unrelated chores or unfinished tasks left over from yesterday.",
+    "wordCount": 74
+  },
+  {
+    "id": "p-011",
+    "difficulty": "medium",
+    "topic": "science",
+    "text": "Honeybees navigate across wide meadows by reading polarized light scattered across the sky. Even on partly cloudy mornings, they track the sun's hidden position with remarkable precision. Back inside the busy hive, returning scouts perform a rhythmic figure-eight dance across the honeycomb. The angle and duration of that waggle tell sister bees both the exact direction and distance to fresh nectar patches, turning a dark wooden box into a living compass powered by cooperation.",
+    "wordCount": 74
+  },
+  {
+    "id": "p-012",
+    "difficulty": "medium",
+    "topic": "business",
+    "text": "Clear writing saves teams far more time than flashy slide decks ever could. When you send a brief update that states the goal, lists open questions, and highlights next steps, readers respond faster and make fewer incorrect assumptions. Good managers encourage concise memos because they sharpen everyone's thinking. Before hitting send on an important note, try reading it once aloud to trim awkward phrasing and replace vague promises with concrete dates and clear owners.",
+    "wordCount": 74
+  },
+  {
+    "id": "p-013",
+    "difficulty": "medium",
+    "topic": "technology",
+    "text": "Mechanical keyboard switches are engineered with tiny metal springs and shaped stems that register a press long before the keycap hits bottom. Enthusiasts pick lighter springs for effortless speed during marathon writing sessions, while others favor crisp tactile bumps that confirm each letter by touch alone. Paired with a sturdy USB cable and an OTG adapter, even a compact travel board turns a tablet into a reliable workstation ready for journaling, coding, or drafting long essays.",
+    "wordCount": 76
+  },
+  {
+    "id": "p-014",
+    "difficulty": "medium",
+    "topic": "nature",
+    "text": "Ancient redwood trees along misty coastal ridges grow taller than thirty-story buildings by drawing moisture straight from drifting ocean fog. Their thick, fibrous bark shields living sapwood from insects and seasonal fires, letting individual trunks thrive for over a thousand years. Walking beneath their shadowed canopy feels like stepping into a calm cathedral built from patient wood and moss. Fallen giants never go to waste; their slow decay nourishes ferns, fungi, and young saplings.",
+    "wordCount": 74
+  },
+  {
+    "id": "p-015",
+    "difficulty": "medium",
+    "topic": "history",
+    "text": "Early sailors crossed open oceans without satellites or digital charts by pairing simple brass instruments with patient observation of the stars. A wooden quadrant measured how high Polaris hung above the dark horizon, revealing approximate latitude on clear nights. Meanwhile, seasoned pilots studied shifting wave patterns, cloud colors, and drifting sea birds for hints of unseen islands. Their blend of craft, curiosity, and bravery connected distant coastal markets long before steamships existed.",
+    "wordCount": 72
+  },
+  {
+    "id": "p-016",
+    "difficulty": "medium",
+    "topic": "motivation",
+    "text": "Progress rarely moves in a straight upward line; most meaningful skills grow in quiet plateaus followed by sudden leaps. You might spend three weeks practicing a tricky letter combination without noticing much gain, then wake up one Tuesday surprised by how smoothly your fingers glide across it. Track small wins like fewer backspaces, steadier breathing, and consistent daily check-ins. When you fall in love with the craft itself, impressive numbers arrive as a natural side effect.",
+    "wordCount": 76
+  },
+  {
+    "id": "p-017",
+    "difficulty": "medium",
+    "topic": "travel",
+    "text": "Wandering through a neighborhood market at dawn reveals more about a city's rhythm than any guidebook ever can. Bakers stack crusty rolls beside crates of bright citrus, while shopkeepers sweep narrow stone walkways and trade cheerful jokes with early commuters. Learning a handful of polite local greetings opens warm conversations wherever you go. Bring a cloth tote, carry a pocket notebook, and let curiosity choose the next side street instead of following a rigid hourly checklist.",
+    "wordCount": 76
+  },
+  {
+    "id": "p-018",
+    "difficulty": "medium",
+    "topic": "food",
+    "text": "Simmering a pot of vegetable broth slowly on a Sunday afternoon rewards patience with deep, layered flavor. Start by browning halved onions, carrots, and celery stalks until their edges turn golden, then drop in peppercorns, thyme sprigs, and a single dried bay leaf. Keep the heat low so the liquid barely trembles instead of boiling hard. Once strained and cooled, the clear broth anchors quick weekday soups, savory grains, and comforting sauces without excess salt.",
+    "wordCount": 75
+  },
+  {
+    "id": "p-019",
+    "difficulty": "hard",
+    "topic": "science",
+    "text": "In 1928, researcher Alexander Fleming noticed an odd halo around blue-green mold on an unwashed Petri dish; bacteria nearby had completely dissolved. That quiet accident launched antibiotics, cutting mortality rates from common infections by more than 75% within two decades. Yet modern labs face a fresh puzzle: resistance evolves rapidly when drugs are overused. Microbiologists now combine genome sequencing (tracking mutations across 24-hour cycles), targeted phage therapy, and stricter hospital dosing rules. As one clinician wrote: \"Discovery opens the door; stewardship keeps it open.\" Understanding exponential growth helps explain why completing a 7-day or 10-day prescription matters so deeply, even when fevers vanish after day 3.",
+    "wordCount": 106
+  },
+  {
+    "id": "p-020",
+    "difficulty": "hard",
+    "topic": "technology",
+    "text": "A standard USB-C OTG adapter negotiates power and data roles within milliseconds using Configuration Channel (CC) pins rated for 5V/3A delivery. Once the host controller recognizes an HID keyboard descriptor, keystrokes arrive as compact 8-byte reports: byte 0 encodes modifiers (Shift, Ctrl, Alt), byte 1 is reserved, and bytes 2-7 carry up to 6 simultaneous scan codes. At a polling rate of 125 Hz to 1,000 Hz, latency stays between 1 ms and 8 ms -- fast enough for 120+ WPM typists! Always verify raw key events cleanly; ignoring auto-repeat flags prevents phantom double characters when a finger lingers on 'e' or Space.",
+    "wordCount": 103
+  },
+  {
+    "id": "p-021",
+    "difficulty": "hard",
+    "topic": "business",
+    "text": "Quarterly budget reviews rarely fail from bad arithmetic; they stumble when teams confuse vanity metrics with durable value. Consider two fictional shops: Shop A grew gross revenue 42% (from $80,000 to $113,600) by offering steep 30% discounts, while Shop B grew only 18% yet lifted repeat orders from 22% to 49%. Which business is healthier? Margin analysis answers quickly: discount-heavy revenue shrinks cash flow, squeezes inventory planning, and trains customers to wait for coupons. Smart founders track cohort retention, gross margin ($ per order), and support load side-by-side: \"Growth without resilience is just noise wearing a suit.\"",
+    "wordCount": 97
+  },
+  {
+    "id": "p-022",
+    "difficulty": "hard",
+    "topic": "history",
+    "text": "When Christopher Latham Sholes filed patent #79,265 in June 1868, early typewriter keys frequently jammed whenever neighboring metal bars swung upward together. Contrary to popular myth, the QWERTY layout was not designed solely to slow typists down; instead, Sholes rearranged common letter pairs (like 'th', 'st', and 'er') onto opposite sides of the semicircular basket so linkages moved smoothly without tangling. By 1893, Remington machines dominated newsrooms and telegraph offices; clerks averaged 45-60 WPM, a dramatic jump over 15-20 WPM handwriting. Remarkably, 150+ years later, smartphone screens and mechanical boards alike still honor that nineteenth-century compromise!",
+    "wordCount": 96
+  },
+  {
+    "id": "p-023",
+    "difficulty": "hard",
+    "topic": "health",
+    "text": "Sleep researchers divide a typical 8-hour night into roughly 4 to 6 repeating cycles, each lasting 90-110 minutes. During deep non-REM stages (N3), heart rate drops by 20-30%, tissues repair micro-tears, and metabolic waste clears from neural pathways. Later REM windows consolidate motor memory -- exactly the circuitry that cements clean touch-typing reflexes! Skimping from 8 hours down to 5.5 hours reduces accuracy on reaction tests by nearly 25%, even when people claim they \"feel fine\" after two strong cups of coffee. Protecting a regular 10:30 PM bedtime (and dimming blue screens 45 minutes prior) outperforms any late-night cramming session.",
+    "wordCount": 100
+  },
+  {
+    "id": "p-024",
+    "difficulty": "hard",
+    "topic": "travel",
+    "text": "Planning a multi-stop rail pass across 4 countries takes careful math: calculate point-to-point fares (including seat reservations of $8-$22 per leg), compare total travel time against airport transfers, and leave at least 25-35 minutes between international connections. Night trains can save both daylight hours and a $90 hotel bill; however, light sleepers should pack foam earplugs, a soft eye mask, and a compact power bank (10,000-20,000 mAh). As seasoned backpackers advise: \"Pack half the clothes you think you need, and carry twice the curiosity.\" Keep offline PDF tickets cached locally -- rural mountain tunnels love dropping mobile signals right before ticket checks!",
+    "wordCount": 102
+  },
+  {
+    "id": "p-025",
+    "difficulty": "hard",
+    "topic": "motivation",
+    "text": "Compound improvement looks invisible on day 1, modest on day 14, and astonishing by day 90. Suppose you practice 15 minutes daily and raise accuracy just 0.5% per week while trimming hesitation between tricky bigrams ('qu', 'zx', 'ph', 'ty'): in 12 weeks, your net speed leaps from 24 WPM to 48+ WPM -- double the output with half the tension! Track three concrete signals: (1) errors per 100 characters; (2) streak consistency (aim for 5-7 days/week); and (3) weakest-key error rate under 4%. Remember this golden rule: \"Slow is smooth, and smooth is fast.\" Precision builds permanent speed; rushing only rehearses mistakes.",
+    "wordCount": 102
+  }
+]

@@ -1,0 +1,6 @@
+{
+  "name": "TypeMaster OTG",
+  "description": "Offline touch-typing tutor designed for Android phones and tablets with USB OTG physical keyboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
