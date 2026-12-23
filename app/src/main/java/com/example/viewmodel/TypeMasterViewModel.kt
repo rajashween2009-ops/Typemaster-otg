@@ -44,7 +44,7 @@ class TypeMasterViewModel(application: Application) : AndroidViewModel(applicati
     private val settingsStore = SettingsDataStore(application)
     val contentRepository = ContentRepository(application, db.seenContentDao())
     val typingRepository = TypingRepository(db, settingsStore)
-    val soundFeedback = SoundFeedback()
+    val soundFeedback = SoundFeedback(application)
     val keyboardMonitor = HardwareKeyboardMonitor(application)
 
     private val _currentScreen = MutableStateFlow<AppScreen>(AppScreen.Main)
@@ -103,6 +103,7 @@ class TypeMasterViewModel(application: Application) : AndroidViewModel(applicati
 
     override fun onCleared() {
         keyboardMonitor.stop()
+        soundFeedback.release()
         super.onCleared()
     }
 

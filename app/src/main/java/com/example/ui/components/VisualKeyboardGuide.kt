@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,7 +19,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,9 +54,14 @@ fun fingerZoneColor(zone: FingerZone): Color {
     }
 }
 
+private val keyCapShape = RoundedCornerShape(7.dp)
+private val hintPillShape = RoundedCornerShape(8.dp)
+private val boardShape = RoundedCornerShape(18.dp)
+
 /**
- * Interactive visual on-screen ANSI QWERTY keyboard with color-coded finger zones.
- * Highlights the next key (plus Shift when required) and optionally allows tapping keys as a touch fallback.
+ * High-speed visual on-screen ANSI QWERTY keyboard with color-coded finger zones.
+ * Uses instant state updates (zero per-key color tween animations) and keyed caps so
+ * only the 1-2 keys whose highlight changes recompose during fast typing.
  */
 @Composable
 fun VisualKeyboardGuide(
@@ -69,10 +73,13 @@ fun VisualKeyboardGuide(
     onVirtualBackspace: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val targetPrimary = hint?.primaryKeyId
+    val targetShift = hint?.shiftKeyId
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(18.dp),
+        shape = boardShape,
         tonalElevation = 1.dp,
     ) {
         Column(
@@ -81,8 +88,8 @@ fun VisualKeyboardGuide(
                 .padding(horizontal = 6.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            // Finger hint bar
             if (showFingerHints && hint != null) {
+                val hintColor = fingerZoneColor(hint.finger)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -95,7 +102,7 @@ fun VisualKeyboardGuide(
                             modifier = Modifier
                                 .size(10.dp)
                                 .clip(CircleShape)
-                                .background(fingerZoneColor(hint.finger))
+                                .background(hintColor)
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(
@@ -105,13 +112,13 @@ fun VisualKeyboardGuide(
                         )
                     }
                     Surface(
-                        color = fingerZoneColor(hint.finger).copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(8.dp),
+                        color = hintColor.copy(alpha = 0.16f),
+                        shape = hintPillShape,
                     ) {
                         Text(
                             text = "Next: ${hint.displayLabel}",
                             style = MaterialTheme.typography.labelMedium,
-                            color = fingerZoneColor(hint.finger),
+                            color = hintColor,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                         )
@@ -125,34 +132,40 @@ fun VisualKeyboardGuide(
                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     row.forEach { spec ->
-                        val isTarget = hint?.primaryKeyId == spec.id || hint?.shiftKeyId == spec.id
-                        val isLastPressed = lastPressedKeyId == spec.id
-                        KeyCap(
-                            spec = spec,
-                            isTarget = isTarget,
-                            isLastPressed = isLastPressed,
-                            showFingerColors = showFingerHints,
-                            interactive = interactive,
-                            onClick = {
-                                if (!interactive) return@KeyCap
-                                when (spec.id) {
-                                    "BACKSPACE" -> onVirtualBackspace()
-                                    "SPACE" -> onVirtualKeyPress(' ')
-                                    "ENTER" -> onVirtualKeyPress('\n')
-                                    "TAB" -> onVirtualKeyPress('\t')
-                                    "CAPS", "LSHIFT", "RSHIFT" -> Unit
-                                    else -> {
-                                        val ch = if (hint?.needsShift == true && hint.primaryKeyId == spec.id) {
-                                            spec.shiftLabel?.firstOrNull() ?: spec.id.first().uppercaseChar()
-                                        } else {
-                                            spec.id.first()
+                        key(spec.id) {
+                            val isTarget = targetPrimary == spec.id || targetShift == spec.id
+                            val isLastPressed = lastPressedKeyId == spec.id
+                            val needsShiftHere = hint?.needsShift == true && targetPrimary == spec.id
+                            KeyCap(
+                                spec = spec,
+                                isTarget = isTarget,
+                                isLastPressed = isLastPressed,
+                                showFingerColors = showFingerHints,
+                                interactive = interactive,
+                                onClick = remember(spec, needsShiftHere, interactive) {
+                                    {
+                                        if (interactive) {
+                                            when (spec.id) {
+                                                "BACKSPACE" -> onVirtualBackspace()
+                                                "SPACE" -> onVirtualKeyPress(' ')
+                                                "ENTER" -> onVirtualKeyPress('\n')
+                                                "TAB" -> onVirtualKeyPress('\t')
+                                                "CAPS", "LSHIFT", "RSHIFT" -> Unit
+                                                else -> {
+                                                    val ch = if (needsShiftHere) {
+                                                        spec.shiftLabel?.firstOrNull() ?: spec.id.first().uppercaseChar()
+                                                    } else {
+                                                        spec.id.first()
+                                                    }
+                                                    onVirtualKeyPress(ch)
+                                                }
+                                            }
                                         }
-                                        onVirtualKeyPress(ch)
                                     }
-                                }
-                            },
-                            modifier = Modifier.weight(spec.weight),
-                        )
+                                },
+                                modifier = Modifier.weight(spec.weight),
+                            )
+                        }
                     }
                 }
             }
@@ -171,21 +184,13 @@ private fun KeyCap(
     modifier: Modifier = Modifier,
 ) {
     val zoneColor = fingerZoneColor(spec.finger)
-    val baseSurface = MaterialTheme.colorScheme.surface
-    val bgColor by animateColorAsState(
-        targetValue = when {
-            isTarget -> zoneColor
-            isLastPressed -> MaterialTheme.colorScheme.primaryContainer
-            showFingerColors -> zoneColor.copy(alpha = 0.14f)
-            else -> baseSurface
-        },
-        animationSpec = tween(durationMillis = 110),
-        label = "key_bg",
-    )
-    val contentColor = when {
-        isTarget -> Color.White
-        else -> MaterialTheme.colorScheme.onSurface
+    val bgColor = when {
+        isTarget -> zoneColor
+        isLastPressed -> MaterialTheme.colorScheme.primaryContainer
+        showFingerColors -> zoneColor.copy(alpha = 0.14f)
+        else -> MaterialTheme.colorScheme.surface
     }
+    val contentColor = if (isTarget) Color.White else MaterialTheme.colorScheme.onSurface
     val borderColor = when {
         isTarget -> zoneColor
         showFingerColors -> zoneColor.copy(alpha = 0.35f)
@@ -196,9 +201,9 @@ private fun KeyCap(
     Box(
         modifier = modifier
             .height(38.dp)
-            .clip(RoundedCornerShape(7.dp))
+            .clip(keyCapShape)
             .background(bgColor)
-            .border(if (isTarget) 2.dp else 1.dp, borderColor, RoundedCornerShape(7.dp))
+            .border(if (isTarget) 2.dp else 1.dp, borderColor, keyCapShape)
             .let { if (interactive) it.clickable(onClick = onClick) else it },
         contentAlignment = Alignment.Center,
     ) {
@@ -222,7 +227,6 @@ private fun KeyCap(
                 maxLines = 1,
                 overflow = TextOverflow.Clip,
             )
-            // Home row bump indicator on F and J
             if (spec.id == "f" || spec.id == "j") {
                 Box(
                     modifier = Modifier
@@ -245,8 +249,14 @@ fun KeyboardHeatmap(
     keyStats: List<KeyErrorStat>,
     modifier: Modifier = Modifier,
 ) {
-    val statMap = keyStats.associateBy { it.key.lowercase() }
-    val letterRows = listOf(KeyboardLayout.row1.drop(1).dropLast(1), KeyboardLayout.row2.drop(1).dropLast(1), KeyboardLayout.row3.drop(1).dropLast(1))
+    val statMap = remember(keyStats) { keyStats.associateBy { it.key.lowercase() } }
+    val letterRows = remember {
+        listOf(
+            KeyboardLayout.row1.drop(1).dropLast(1),
+            KeyboardLayout.row2.drop(1).dropLast(1),
+            KeyboardLayout.row3.drop(1).dropLast(1),
+        )
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -275,7 +285,7 @@ fun KeyboardHeatmap(
                         modifier = Modifier
                             .weight(1f)
                             .height(38.dp)
-                            .clip(RoundedCornerShape(7.dp))
+                            .clip(keyCapShape)
                             .background(bgColor),
                         contentAlignment = Alignment.Center,
                     ) {

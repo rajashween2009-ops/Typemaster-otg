@@ -3,7 +3,9 @@ package com.example.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,9 +44,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,13 +58,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -80,6 +81,7 @@ import com.example.ui.theme.typingFontFamilyById
 import com.example.utils.KeyboardConnectionState
 import com.example.utils.SoundFeedback
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 fun TypingSessionScreen(
@@ -107,17 +109,45 @@ fun TypingSessionScreen(
     val isDark = LocalIsDarkTheme.current
     val focusRequester = remember { FocusRequester() }
     val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var pageIndex by remember { mutableIntStateOf(resumeDraft?.pageIndex ?: 0) }
     val currentText = config.pages.getOrElse(pageIndex) { config.pages.firstOrNull().orEmpty() }
-    var typedText by remember { mutableStateOf(resumeDraft?.typedText.orEmpty()) }
+
+    // High-speed mutable buffer avoids allocating full copy Strings on every keystroke.
+    val typedBuffer = remember(config.sourceId, pageIndex) {
+        StringBuilder(if (resumeDraft != null && pageIndex == resumeDraft.pageIndex) resumeDraft.typedText else "")
+    }
+    var typedLen by remember { mutableIntStateOf(typedBuffer.length) }
+    var typedRevision by remember { mutableIntStateOf(0) }
+
+    var uncorrectedCount by remember {
+        mutableIntStateOf(
+            if (resumeDraft != null) {
+                val t = resumeDraft.typedText
+                val src = config.pages.getOrElse(resumeDraft.pageIndex) { "" }
+                var errs = 0
+                for (i in 0 until minOf(t.length, src.length)) {
+                    if (t[i] != src[i]) errs++
+                }
+                errs
+            } else 0
+        )
+    }
+
     var totalKeystrokes by remember { mutableIntStateOf(resumeDraft?.typedText?.length ?: 0) }
     var correctKeystrokes by remember {
         mutableIntStateOf(
-            resumeDraft?.let { d ->
-                d.typedText.indices.count { i -> i < d.text.length && d.typedText[i] == d.text[i] }
-            } ?: 0
+            if (resumeDraft != null) {
+                val t = resumeDraft.typedText
+                val src = config.pages.getOrElse(resumeDraft.pageIndex) { "" }
+                var ok = 0
+                for (i in 0 until minOf(t.length, src.length)) {
+                    if (t[i] == src[i]) ok++
+                }
+                ok
+            } else 0
         )
     }
     var errorCount by remember { mutableIntStateOf(resumeDraft?.errorCount ?: 0) }
@@ -129,27 +159,57 @@ fun TypingSessionScreen(
     var touchFallbackEnabled by remember { mutableStateOf(false) }
     var lastPressedKeyId by remember { mutableStateOf<String?>(null) }
 
-    // Per-page cumulative totals for multi-page stories
+    // Per-page cumulative totals for multi-page stories (plain non-observable collections)
     var cumulativeChars by remember { mutableIntStateOf(0) }
+    var cumulativeUncorrected by remember { mutableIntStateOf(0) }
     var cumulativeKeystrokes by remember { mutableIntStateOf(0) }
     var cumulativeCorrectKeys by remember { mutableIntStateOf(0) }
     var cumulativeErrors by remember { mutableIntStateOf(0) }
-    val keyAttempts = remember { mutableStateMapOf<Char, Int>() }
-    val keyErrors = remember { mutableMapOf<Char, MutableMap<Char, Int>>() }
+    val keyAttempts = remember { HashMap<Char, Int>(64) }
+    val keyErrors = remember { HashMap<Char, MutableMap<Char, Int>>(32) }
+    val totalSessionChars = remember(config.pages) { config.pages.sumOf { it.length }.coerceAtLeast(1) }
 
     val allowBackspaceNow = settings.allowBackspace && !config.forceDisableBackspace
     val typingFont = remember(settings.typingFontFamily) { typingFontFamilyById(settings.typingFontFamily) }
+
+    // Reusable cached SpanStyles — zero allocation during rapid typing
+    val correctColor = if (isDark) TypingColors.SuccessDark else TypingColors.SuccessLight
+    val errorColor = if (isDark) TypingColors.ErrorDark else TypingColors.ErrorLight
+    val errorBg = if (isDark) TypingColors.ErrorBgDark else TypingColors.ErrorBgLight
+    val caretColor = if (isDark) TypingColors.CaretDark else TypingColors.CaretLight
+    val caretBg = if (isDark) TypingColors.CaretBgDark else TypingColors.CaretBgLight
+    val pendingColor = if (isDark) TypingColors.PendingDark else TypingColors.PendingLight
+
+    val correctStyle = remember(correctColor) { SpanStyle(color = correctColor) }
+    val errorStyle = remember(errorColor, errorBg) {
+        SpanStyle(color = errorColor, background = errorBg, fontWeight = FontWeight.Bold)
+    }
+    val caretStyle = remember(caretColor, caretBg) {
+        SpanStyle(
+            color = caretColor,
+            background = caretBg,
+            fontWeight = FontWeight.Bold,
+            textDecoration = TextDecoration.Underline,
+        )
+    }
+    val pendingStyle = remember(pendingColor) { SpanStyle(color = pendingColor) }
+
+    var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+
+    fun restoreFocus() {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     fun finishSessionNow() {
         if (finished) return
         finished = true
         val finalElapsed = elapsedSeconds.coerceAtLeast(1)
-        val totalTyped = cumulativeChars + typedText.length
+        val totalTyped = cumulativeChars + typedBuffer.length
         val totalKeys = cumulativeKeystrokes + totalKeystrokes
         val totalCorrect = cumulativeCorrectKeys + correctKeystrokes
         val totalErrs = cumulativeErrors + errorCount
-        val uncorrected = typedText.indices.count { i -> i < currentText.length && typedText[i] != currentText[i] }
-        val netWpm = TypingMetrics.calculateNetWpm(totalTyped, uncorrected, finalElapsed.toDouble())
+        val totalUncorrected = cumulativeUncorrected + uncorrectedCount
+        val netWpm = TypingMetrics.calculateNetWpm(totalTyped, totalUncorrected, finalElapsed.toDouble())
         val rawWpm = TypingMetrics.calculateRawWpm(totalKeys, finalElapsed.toDouble())
         val acc = TypingMetrics.calculateAccuracy(totalCorrect, totalKeys)
         onComplete(netWpm, rawWpm, acc, totalErrs, totalTyped, finalElapsed, keyAttempts.toMap(), keyErrors)
@@ -158,40 +218,50 @@ fun TypingSessionScreen(
     fun handleChar(ch: Char) {
         if (finished || currentText.isEmpty()) return
         if (!started) started = true
-        if (typedText.length >= currentText.length) return
+        val idx = typedBuffer.length
+        if (idx >= currentText.length) return
 
-        val expected = currentText[typedText.length]
+        val expected = currentText[idx]
         totalKeystrokes++
         keyAttempts[expected] = (keyAttempts[expected] ?: 0) + 1
 
         if (ch == expected) {
             correctKeystrokes++
-            typedText += ch
+            typedBuffer.append(ch)
+            typedLen = typedBuffer.length
+            typedRevision++
             if (settings.soundEnabled) soundFeedback.playClick()
             lastPressedKeyId = KeyboardLayout.hintForChar(ch)?.primaryKeyId
         } else {
             errorCount++
-            val inner = keyErrors.getOrPut(expected) { mutableMapOf() }
+            val inner = keyErrors.getOrPut(expected) { HashMap() }
             inner[ch] = (inner[ch] ?: 0) + 1
             if (settings.soundEnabled) soundFeedback.playError()
             lastPressedKeyId = KeyboardLayout.hintForChar(ch)?.primaryKeyId
             if (!settings.stopOnError) {
-                typedText += ch
+                typedBuffer.append(ch)
+                uncorrectedCount++
+                typedLen = typedBuffer.length
+                typedRevision++
             }
         }
 
-        // Advance page or complete session
-        if (typedText.length >= currentText.length) {
+        if (typedBuffer.length >= currentText.length) {
             if (pageIndex < config.pages.lastIndex) {
-                cumulativeChars += typedText.length
+                cumulativeChars += typedBuffer.length
+                cumulativeUncorrected += uncorrectedCount
                 cumulativeKeystrokes += totalKeystrokes
                 cumulativeCorrectKeys += correctKeystrokes
                 cumulativeErrors += errorCount
                 pageIndex++
-                typedText = ""
+                typedBuffer.setLength(0)
+                typedLen = 0
+                uncorrectedCount = 0
                 totalKeystrokes = 0
                 correctKeystrokes = 0
                 errorCount = 0
+                typedRevision++
+                coroutineScope.launch { scrollState.scrollTo(0) }
             } else {
                 finishSessionNow()
             }
@@ -199,14 +269,21 @@ fun TypingSessionScreen(
     }
 
     fun handleBackspace() {
-        if (finished || !allowBackspaceNow || typedText.isEmpty()) return
-        typedText = typedText.dropLast(1)
+        if (finished || !allowBackspaceNow || typedBuffer.isEmpty()) return
+        val lastIdx = typedBuffer.length - 1
+        val removed = typedBuffer[lastIdx]
+        if (lastIdx < currentText.length && removed != currentText[lastIdx]) {
+            uncorrectedCount = (uncorrectedCount - 1).coerceAtLeast(0)
+        }
+        typedBuffer.deleteCharAt(lastIdx)
+        typedLen = typedBuffer.length
+        typedRevision++
         lastPressedKeyId = "BACKSPACE"
         if (settings.soundEnabled) soundFeedback.playClick()
     }
 
     fun saveDraftIfNeeded() {
-        if (!finished && started && typedText.isNotEmpty()) {
+        if (!finished && started && typedBuffer.isNotEmpty()) {
             onSaveDraft(
                 DraftSession(
                     mode = config.mode.name,
@@ -214,7 +291,7 @@ fun TypingSessionScreen(
                     title = config.title,
                     pageIndex = pageIndex,
                     text = currentText,
-                    typedText = typedText,
+                    typedText = typedBuffer.toString(),
                     elapsedSeconds = elapsedSeconds,
                     errorCount = errorCount,
                 )
@@ -227,37 +304,35 @@ fun TypingSessionScreen(
         onExit()
     }
 
-    // Save draft automatically when app goes to background (pause/resume handling)
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_PAUSE) {
                 saveDraftIfNeeded()
+            } else if (event == Lifecycle.Event.ON_RESUME) {
+                restoreFocus()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Focus root container for hardware key events
-    LaunchedEffect(Unit) {
-        runCatching { focusRequester.requestFocus() }
-    }
+    LaunchedEffect(Unit) { restoreFocus() }
 
-    // Monitor hardware keyboard detection + 5 second OTG prompt
     LaunchedEffect(keyboardState.isConnected) {
         if (keyboardState.isConnected) {
             hardwareKeyDetected = true
             showOtgPrompt = false
+            restoreFocus()
         }
     }
+
     LaunchedEffect(Unit) {
         delay(5000)
-        if (!hardwareKeyDetected && !touchFallbackEnabled && typedText.isEmpty()) {
+        if (!hardwareKeyDetected && !touchFallbackEnabled && typedLen == 0) {
             showOtgPrompt = true
         }
     }
 
-    // Timer loop
     LaunchedEffect(started, finished) {
         while (started && !finished) {
             delay(1000)
@@ -268,17 +343,37 @@ fun TypingSessionScreen(
         }
     }
 
-    // Live Metrics
-    val uncorrectedCount = typedText.indices.count { i -> i < currentText.length && typedText[i] != currentText[i] }
-    val liveChars = cumulativeChars + typedText.length
+    // Smooth auto-scroll so the active typing line always stays comfortably inside view.
+    LaunchedEffect(typedLen, textLayoutResult) {
+        val layout = textLayoutResult ?: return@LaunchedEffect
+        val maxIdx = (layout.layoutInput.text.length - 1).coerceAtLeast(0)
+        if (maxIdx == 0) return@LaunchedEffect
+        val clamped = typedLen.coerceIn(0, maxIdx)
+        val lineTop = layout.getLineTop(layout.getLineForOffset(clamped)).toInt()
+        val targetScroll = (lineTop - 160).coerceIn(0, scrollState.maxValue)
+        if (kotlin.math.abs(scrollState.value - targetScroll) > 40) {
+            scrollState.scrollTo(targetScroll)
+        }
+    }
+
+    // Build contiguous-run AnnotatedString (typically 3-15 spans instead of 1 per character!)
+    val annotated = remember(currentText, typedRevision, correctStyle, errorStyle, caretStyle, pendingStyle) {
+        buildRunAnnotatedString(
+            target = currentText,
+            typed = typedBuffer,
+            correctStyle = correctStyle,
+            errorStyle = errorStyle,
+            caretStyle = caretStyle,
+            pendingStyle = pendingStyle,
+        )
+    }
+
+    val liveChars = cumulativeChars + typedLen
     val liveKeystrokes = cumulativeKeystrokes + totalKeystrokes
     val liveCorrectKeys = cumulativeCorrectKeys + correctKeystrokes
     val liveErrors = cumulativeErrors + errorCount
-    val liveWpm = TypingMetrics.calculateNetWpm(
-        correctChars = liveChars,
-        uncorrectedErrors = uncorrectedCount,
-        elapsedSeconds = elapsedSeconds.toDouble(),
-    )
+    val liveUncorrected = cumulativeUncorrected + uncorrectedCount
+    val liveWpm = TypingMetrics.calculateNetWpm(liveChars, liveUncorrected, elapsedSeconds.toDouble())
     val liveRawWpm = TypingMetrics.calculateRawWpm(liveKeystrokes, elapsedSeconds.toDouble())
     val liveAccuracy = TypingMetrics.calculateAccuracy(liveCorrectKeys, liveKeystrokes)
     val displayTime = if (config.timeLimitSeconds > 0) {
@@ -287,17 +382,9 @@ fun TypingSessionScreen(
         TypingMetrics.formatDuration(elapsedSeconds)
     }
 
-    val nextChar = currentText.getOrNull(typedText.length)
+    val nextChar = currentText.getOrNull(typedLen)
     val nextHint = remember(nextChar) { KeyboardLayout.hintForChar(nextChar) }
-    val totalSessionChars = config.pages.sumOf { it.length }.coerceAtLeast(1)
     val overallProgress = (liveChars.toFloat() / totalSessionChars.toFloat()).coerceIn(0f, 1f)
-
-    val correctColor = if (isDark) TypingColors.SuccessDark else TypingColors.SuccessLight
-    val errorColor = if (isDark) TypingColors.ErrorDark else TypingColors.ErrorLight
-    val errorBg = if (isDark) TypingColors.ErrorBgDark else TypingColors.ErrorBgLight
-    val caretColor = if (isDark) TypingColors.CaretDark else TypingColors.CaretLight
-    val caretBg = if (isDark) TypingColors.CaretBgDark else TypingColors.CaretBgLight
-    val pendingColor = if (isDark) TypingColors.PendingDark else TypingColors.PendingLight
 
     Column(
         modifier = Modifier
@@ -306,40 +393,49 @@ fun TypingSessionScreen(
             .safeDrawingPadding()
             .focusRequester(focusRequester)
             .focusable()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+            ) { restoreFocus() }
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                // Ignore auto-repeated key holds
-                if (keyEvent.nativeKeyEvent.repeatCount > 0) return@onPreviewKeyEvent true
+                val nativeEvent = keyEvent.nativeKeyEvent
 
                 hardwareKeyDetected = true
                 showOtgPrompt = false
 
                 when (keyEvent.key) {
                     Key.Backspace -> {
+                        // Allow holding Backspace smoothly to delete; ignore repeats for character keys.
                         handleBackspace()
-                        true
-                    }
-                    Key.Enter, Key.NumPadEnter -> {
-                        handleChar('\n')
-                        true
-                    }
-                    Key.Tab -> {
-                        handleChar('\t')
-                        true
-                    }
-                    Key.Spacebar -> {
-                        handleChar(' ')
                         true
                     }
                     Key.ShiftLeft, Key.ShiftRight, Key.CapsLock, Key.CtrlLeft, Key.CtrlRight,
                     Key.AltLeft, Key.AltRight, Key.MetaLeft, Key.MetaRight, Key.Escape -> false
                     else -> {
-                        val unicode = keyEvent.utf16CodePoint
-                        if (unicode in 32..126) {
-                            handleChar(unicode.toChar())
-                            true
-                        } else {
-                            false
+                        if (nativeEvent.repeatCount > 0) return@onPreviewKeyEvent true
+                        when (keyEvent.key) {
+                            Key.Enter, Key.NumPadEnter -> {
+                                handleChar('\n')
+                                true
+                            }
+                            Key.Tab -> {
+                                handleChar('\t')
+                                true
+                            }
+                            Key.Spacebar -> {
+                                handleChar(' ')
+                                true
+                            }
+                            else -> {
+                                val unicode = nativeEvent.getUnicodeChar(nativeEvent.metaState)
+                                if (unicode in 32..126) {
+                                    handleChar(unicode.toChar())
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
                         }
                     }
                 }
@@ -368,29 +464,37 @@ fun TypingSessionScreen(
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                 )
-                if (config.pages.size > 1) {
+                val sub = if (config.pages.size > 1) {
+                    "Page ${pageIndex + 1} of ${config.pages.size}  •  ${config.subtitle}"
+                } else config.subtitle
+                if (sub.isNotBlank()) {
                     Text(
-                        text = "Page ${pageIndex + 1} of ${config.pages.size}  •  ${config.subtitle}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
-                } else if (config.subtitle.isNotBlank()) {
-                    Text(
-                        text = config.subtitle,
+                        text = sub,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                     )
                 }
             }
-            IconButton(onClick = onToggleSound, modifier = Modifier.testTag("toggle_sound_button")) {
+            IconButton(
+                onClick = {
+                    onToggleSound()
+                    restoreFocus()
+                },
+                modifier = Modifier.testTag("toggle_sound_button"),
+            ) {
                 Icon(
                     if (settings.soundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
                     contentDescription = "Toggle typing sound",
                 )
             }
-            IconButton(onClick = onToggleKeyboardGuide, modifier = Modifier.testTag("toggle_keyboard_button")) {
+            IconButton(
+                onClick = {
+                    onToggleKeyboardGuide()
+                    restoreFocus()
+                },
+                modifier = Modifier.testTag("toggle_keyboard_button"),
+            ) {
                 Icon(
                     if (settings.showKeyboardGuide) Icons.Rounded.Keyboard else Icons.Rounded.KeyboardHide,
                     contentDescription = "Toggle keyboard guide",
@@ -398,7 +502,6 @@ fun TypingSessionScreen(
             }
         }
 
-        // Progress Bar
         LinearProgressIndicator(
             progress = { overallProgress },
             modifier = Modifier
@@ -420,14 +523,14 @@ fun TypingSessionScreen(
             ) {
                 LiveMetric("WPM", "$liveWpm", MaterialTheme.colorScheme.primary)
                 LiveMetric("RAW", "$liveRawWpm", MaterialTheme.colorScheme.onSurfaceVariant)
-                LiveMetric("ACC", "${"%.0f".format(liveAccuracy)}%", MaterialTheme.colorScheme.secondary)
+                LiveMetric("ACC", "${liveAccuracy.toInt()}%", MaterialTheme.colorScheme.secondary)
                 LiveMetric("ERR", "$liveErrors", if (liveErrors > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
                 LiveMetric("TIME", displayTime, MaterialTheme.colorScheme.tertiary)
                 LiveMetric("CHR", "$liveChars", MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
-        // Hardware OTG Prompt Banner (shown if no physical keyboard detected after 5 seconds)
+        // OTG Prompt Banner
         AnimatedVisibility(visible = showOtgPrompt && !touchFallbackEnabled) {
             Surface(
                 color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -453,7 +556,7 @@ fun TypingSessionScreen(
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "No hardware key press detected yet. Plug in a USB OTG or Bluetooth keyboard, or tap below to test with the on-screen keys.",
+                        text = "No hardware key press detected yet. Plug in a USB OTG or Bluetooth keyboard, or tap below to use on-screen keys.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
                     )
@@ -462,7 +565,7 @@ fun TypingSessionScreen(
                         OutlinedButton(
                             onClick = {
                                 onRetryKeyboard()
-                                runCatching { focusRequester.requestFocus() }
+                                restoreFocus()
                             },
                             shape = RoundedCornerShape(10.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
@@ -510,63 +613,19 @@ fun TypingSessionScreen(
                         .padding(18.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    val annotated = remember(currentText, typedText, isDark) {
-                        buildAnnotatedString {
-                            currentText.forEachIndexed { idx, ch ->
-                                val displayCh = if (ch == ' ' && idx < typedText.length && typedText[idx] != ch) '·' else ch
-                                when {
-                                    idx < typedText.length -> {
-                                        if (typedText[idx] == ch) {
-                                            withStyle(SpanStyle(color = correctColor)) {
-                                                append(displayCh)
-                                            }
-                                        } else {
-                                            withStyle(
-                                                SpanStyle(
-                                                    color = errorColor,
-                                                    background = errorBg,
-                                                    fontWeight = FontWeight.Bold,
-                                                )
-                                            ) {
-                                                append(displayCh)
-                                            }
-                                        }
-                                    }
-                                    idx == typedText.length -> {
-                                        withStyle(
-                                            SpanStyle(
-                                                color = caretColor,
-                                                background = caretBg,
-                                                fontWeight = FontWeight.Bold,
-                                                textDecoration = TextDecoration.Underline,
-                                            )
-                                        ) {
-                                            append(if (ch == ' ') '\u2423' else ch)
-                                        }
-                                    }
-                                    else -> {
-                                        withStyle(SpanStyle(color = pendingColor)) {
-                                            append(ch)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
                     Text(
                         text = annotated,
                         fontFamily = typingFont,
                         fontSize = settings.typingFontSizeSp.sp,
                         lineHeight = (settings.typingFontSizeSp * 1.55f).sp,
                         letterSpacing = 0.4.sp,
+                        onTextLayout = { textLayoutResult = it },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("typing_passage_text"),
                     )
 
                     Spacer(Modifier.height(14.dp))
-                    // Subtle mode indicators row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -598,7 +657,7 @@ fun TypingSessionScreen(
                 hint = nextHint,
                 lastPressedKeyId = lastPressedKeyId,
                 showFingerHints = settings.showFingerHints,
-                interactive = true, // Allows tapping on emulator/touch phones even when OTG isn't plugged in
+                interactive = true,
                 onVirtualKeyPress = { ch ->
                     touchFallbackEnabled = true
                     showOtgPrompt = false
@@ -609,6 +668,61 @@ fun TypingSessionScreen(
             )
         }
     }
+}
+
+/**
+ * Builds an AnnotatedString by grouping consecutive matching / error / pending characters
+ * into single SpanStyle runs. For a 3,000-character timed test this cuts span objects
+ * from ~3,000 down to ~5-15, keeping fast 100+ WPM typing silky smooth with zero jank.
+ */
+private fun buildRunAnnotatedString(
+    target: String,
+    typed: CharSequence,
+    correctStyle: SpanStyle,
+    errorStyle: SpanStyle,
+    caretStyle: SpanStyle,
+    pendingStyle: SpanStyle,
+): AnnotatedString {
+    val builder = AnnotatedString.Builder(target.length)
+    val typedCount = minOf(typed.length, target.length)
+
+    var i = 0
+    while (i < typedCount) {
+        val isCorrect = typed[i] == target[i]
+        val start = i
+        i++
+        while (i < typedCount && (typed[i] == target[i]) == isCorrect) {
+            i++
+        }
+        val segStart = builder.length
+        if (isCorrect) {
+            builder.append(target, start, i)
+            builder.addStyle(correctStyle, segStart, builder.length)
+        } else {
+            for (k in start until i) {
+                val ch = target[k]
+                builder.append(if (ch == ' ') '\u00B7' else ch)
+            }
+            builder.addStyle(errorStyle, segStart, builder.length)
+        }
+    }
+
+    // Current caret character
+    if (typedCount < target.length) {
+        val caretStart = builder.length
+        val c = target[typedCount]
+        builder.append(if (c == ' ') '\u2423' else c)
+        builder.addStyle(caretStyle, caretStart, builder.length)
+
+        // Pending tail as ONE single span
+        if (typedCount + 1 < target.length) {
+            val tailStart = builder.length
+            builder.append(target, typedCount + 1, target.length)
+            builder.addStyle(pendingStyle, tailStart, builder.length)
+        }
+    }
+
+    return builder.toAnnotatedString()
 }
 
 @Composable
